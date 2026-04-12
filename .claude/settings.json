@@ -1,0 +1,30 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "FILE=\"$CLAUDE_TOOL_INPUT_FILE_PATH\"; if [[ \"$FILE\" == *.py && \"$FILE\" == */backend/* ]]; then python -m py_compile \"$FILE\" 2>&1 && echo \"[hook] Syntax OK: $FILE\" || echo \"[hook] SYNTAX ERROR in $FILE\"; fi"
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(uvicorn:*)",
+      "Bash(pytest:*)",
+      "Bash(npm run:*)",
+      "Bash(npx playwright:*)",
+      "Bash(pip install:*)",
+      "Bash(ollama:*)",
+      "Bash(python infra/*:*)"
+    ],
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(rm -rf src/*:*)"
+    ]
+  }
+}
