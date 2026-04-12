@@ -57,26 +57,22 @@ Data covers: **September 2025 to November 2025**
 - Config file: `backend/.env` (copy from `backend/.env.example`)
 
 ## Dev Commands
+
 ```bash
-# Install Ollama model
+# 1. Start PostgreSQL (first time only — keep running)
+docker compose up -d
+
+# 2. Load Gold tables from S3 into PostgreSQL (one-time — requires AWS creds in .env)
+python infra/load_to_postgres.py
+
+# 3. Pull Ollama model (one-time)
 ollama pull sqlcoder:7b
 
-# Backend
-cd backend
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+# 4. Run Streamlit app
+streamlit run app/main.py     # http://localhost:8501
 
-# Frontend
-cd frontend
-npm install
-npm run dev            # http://localhost:5173
-
-# Tests
-cd backend && pytest tests/ -v
-cd frontend && npx playwright test
-
-# Athena setup (run once)
-python infra/athena_setup.py --bucket your-bucket-name
+# 5. Run tests
+pytest tests/ -v
 ```
 
 ## Claude Code Skills to Use
