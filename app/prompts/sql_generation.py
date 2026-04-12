@@ -72,6 +72,19 @@ FROM agg_daily_kpis k
 JOIN dim_date d ON k.trip_date = d.date
 GROUP BY d.day_of_week
 ORDER BY d.day_of_week;
+
+-- Q: Top 10 busiest pickup zones
+SELECT pulocationid, SUM(total_trips) AS total_trips
+FROM agg_zone_demand
+GROUP BY pulocationid
+ORDER BY total_trips DESC
+LIMIT 10;
+
+-- Q: Compare vendor 1 vs vendor 2 revenue
+SELECT vendor_id, SUM(total_trips) AS total_trips, SUM(total_revenue) AS total_revenue
+FROM agg_vendor_daily
+GROUP BY vendor_id
+ORDER BY vendor_id;
 """
 
 

@@ -19,7 +19,7 @@ Prerequisites:
 import sys
 from pathlib import Path
 import pandas as pd
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, text, Date, Integer, BigInteger, Float
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from app.config import settings
@@ -53,6 +53,15 @@ def load_from_s3(table_name: str, mart_subpath: str) -> pd.DataFrame:
     return df
 
 
+_DTYPE_MAP = {
+    "agg_daily_kpis":    {"trip_date": Date()},
+    "dim_date":          {"date": Date(), "year": Integer(), "month": Integer(), "day_of_week": Integer()},
+    "agg_hourly_demand": {"trip_date": Date()},
+    "agg_vendor_daily":  {"trip_date": Date()},
+    "agg_zone_demand":   {"trip_date": Date()},
+}
+
+
 def write_to_postgres(table_name: str, df: pd.DataFrame, engine) -> None:
     print(f"  [{table_name}] writing {len(df):,} rows to postgres ...", end=" ", flush=True)
     df.to_sql(
@@ -62,6 +71,7 @@ def write_to_postgres(table_name: str, df: pd.DataFrame, engine) -> None:
         index=False,
         method="multi",
         chunksize=10_000,
+        dtype=_DTYPE_MAP.get(table_name),
     )
     print("done")
 
