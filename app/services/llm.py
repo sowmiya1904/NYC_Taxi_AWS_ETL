@@ -2,7 +2,40 @@
 import re
 import httpx
 from app.config import settings
-from app.prompts.sql_generation import build_prompt, build_fix_prompt
+from app.prompts.sql_generation import build_prompt, build_fix_prompt, CANNED_QUERIES
+
+# Known valid tables; used by sanitize_sql to fix LLM typos/hallucinations.
+_VALID_TABLES = {
+    "agg_daily_kpis",
+    "dim_date",
+    "agg_hourly_demand",
+    "agg_vendor_daily",
+    "agg_zone_demand",
+}
+
+# Common LLM table-name mistakes → correct name.
+_TABLE_TYPOS = {
+    "agg_daily_kips":      "agg_daily_kpis",
+    "agg_daily_kpi":       "agg_daily_kpis",
+    "agg_hourly_demands":  "agg_hourly_demand",
+    "agg_vendor_dailys":   "agg_vendor_daily",
+    "vendor_info":         "agg_vendor_daily",
+    "vendor_daily":        "agg_vendor_daily",
+    "zone_demand":         "agg_zone_demand",
+    "hourly_demand":       "agg_hourly_demand",
+}
+
+
+def sanitize_sql(sql: str) -> str:
+    """Fix common SQLCoder:7b generation mistakes before execution."""
+    # Fix missing space: FROMword → FROM word, JOINword → JOIN word, etc.
+    sql = re.sub(r'\b(FROM|JOIN|INTO|UPDATE|TABLE)\s*(?=\w)', r'\1 ', sql, flags=re.IGNORECASE)
+
+    # Fix known table-name typos
+    for wrong, right in _TABLE_TYPOS.items():
+        sql = re.sub(rf'\b{re.escape(wrong)}\b', right, sql, flags=re.IGNORECASE)
+
+    return sql.strip()
 
 
 def extract_sql(text: str, prepend_select: bool = False) -> str:
@@ -14,18 +47,18 @@ def extract_sql(text: str, prepend_select: bool = False) -> str:
 
     # If text starts with SELECT already, return as-is
     if re.match(r"^\s*SELECT", text, re.IGNORECASE):
-        return text.strip()
+        return sanitize_sql(text)
 
     # SQLCoder prompt ends with "SELECT" — model returns the rest
     if prepend_select:
-        return f"SELECT {text.strip()}"
+        return sanitize_sql(f"SELECT {text.strip()}")
 
     # Last resort: find SELECT anywhere in the text
     sel = re.search(r"(SELECT\s.+)", text, re.DOTALL | re.IGNORECASE)
     if sel:
-        return sel.group(1).strip()
+        return sanitize_sql(sel.group(1).strip())
 
-    return text.strip()
+    return sanitize_sql(text.strip())
 
 
 def _call_ollama(prompt: str) -> str:
@@ -56,11 +89,19 @@ def _call_ollama(prompt: str) -> str:
 
 
 def generate_sql(question: str) -> str:
-    """Send question to Ollama SQLCoder, return clean SQL string.
+    """Return SQL for the user question.
+
+    Checks canned queries first (exact sidebar questions) so the 6 known
+    examples always produce correct SQL without touching the LLM.
+    Falls back to Ollama for arbitrary questions.
 
     Raises:
         RuntimeError: if Ollama is unreachable or returns an error.
     """
+    key = question.strip().lower()
+    if key in CANNED_QUERIES:
+        return CANNED_QUERIES[key]
+
     raw = _call_ollama(build_prompt(question))
     return extract_sql(raw, prepend_select=True)
 

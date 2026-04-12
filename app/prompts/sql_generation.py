@@ -88,6 +88,51 @@ ORDER BY vendor_id;
 """
 
 
+# Exact known-good SQL for each sidebar example question.
+# Keys are lowercased + stripped so matching is case/whitespace-insensitive.
+CANNED_QUERIES: dict[str, str] = {
+    "total trips per day in september": (
+        "SELECT trip_date, total_trips\n"
+        "FROM agg_daily_kpis\n"
+        "WHERE EXTRACT(MONTH FROM trip_date) = 9\n"
+        "ORDER BY trip_date"
+    ),
+    "which hour has the most pickups?": (
+        "SELECT pickup_hour, SUM(total_trips) AS total_trips\n"
+        "FROM agg_hourly_demand\n"
+        "GROUP BY pickup_hour\n"
+        "ORDER BY total_trips DESC\n"
+        "LIMIT 1"
+    ),
+    "compare revenue: vendor 1 vs vendor 2": (
+        "SELECT vendor_id, SUM(total_trips) AS total_trips, SUM(total_revenue) AS total_revenue\n"
+        "FROM agg_vendor_daily\n"
+        "GROUP BY vendor_id\n"
+        "ORDER BY vendor_id"
+    ),
+    "top 10 busiest pickup zones": (
+        "SELECT pulocationid, SUM(total_trips) AS total_trips\n"
+        "FROM agg_zone_demand\n"
+        "GROUP BY pulocationid\n"
+        "ORDER BY total_trips DESC\n"
+        "LIMIT 10"
+    ),
+    "average fare by day of week": (
+        "SELECT d.day_of_week, AVG(k.avg_fare) AS avg_fare\n"
+        "FROM agg_daily_kpis k\n"
+        "JOIN dim_date d ON k.trip_date = d.date\n"
+        "GROUP BY d.day_of_week\n"
+        "ORDER BY d.day_of_week"
+    ),
+    "daily revenue trend in october": (
+        "SELECT trip_date, total_revenue\n"
+        "FROM agg_daily_kpis\n"
+        "WHERE EXTRACT(MONTH FROM trip_date) = 10\n"
+        "ORDER BY trip_date"
+    ),
+}
+
+
 def build_prompt(user_question: str) -> str:
     """Build a SQLCoder-compatible prompt for text-to-SQL generation."""
     return f"""{SCHEMA_CONTEXT}
