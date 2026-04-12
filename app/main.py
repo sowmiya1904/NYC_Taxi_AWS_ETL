@@ -3,6 +3,11 @@
 NYC Taxi Analytics — Streamlit Chat App
 Run with: streamlit run app/main.py
 """
+import sys
+from pathlib import Path
+# Add project root to sys.path so 'app' package resolves when run via streamlit
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
 import streamlit as st
 import pandas as pd
 from sqlalchemy.exc import SQLAlchemyError
