@@ -93,3 +93,19 @@ def build_prompt(user_question: str) -> str:
     return f"""{SCHEMA_CONTEXT}
 ### A query to answer: {user_question}
 SELECT"""
+
+
+def build_fix_prompt(bad_sql: str, error_msg: str, user_question: str) -> str:
+    """Build a correction prompt when the generated SQL caused a DB error."""
+    return f"""{SCHEMA_CONTEXT}
+### The following SQL query for the question "{user_question}" caused a PostgreSQL error.
+
+Bad SQL:
+SELECT {bad_sql}
+
+Error:
+{error_msg}
+
+### Valid table names are ONLY: agg_daily_kpis, dim_date, agg_hourly_demand, agg_vendor_daily, agg_zone_demand
+### Write a corrected SQL query using ONLY those table names:
+SELECT"""

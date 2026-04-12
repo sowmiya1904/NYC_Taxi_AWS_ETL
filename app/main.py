@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import streamlit as st
 import pandas as pd
 from sqlalchemy.exc import SQLAlchemyError
-from app.services.llm import generate_sql
+from app.services.llm import generate_sql, fix_sql
 from app.services.db import execute_query
 from app.viz.advisor import suggest_chart
 
@@ -95,17 +95,28 @@ if question:
                 )
                 st.stop()
 
-            # Step 2: SQL → DataFrame
+            # Step 2: SQL → DataFrame (with one self-correction retry)
             try:
                 df = execute_query(sql)
             except SQLAlchemyError as e:
-                err_msg = str(e).split("\n")[0]  # First line is most readable
-                error = f"SQL Error: `{err_msg}`\n\nGenerated SQL:\n```sql\n{sql}\n```"
-                st.error(error)
-                st.session_state["messages"].append(
-                    {"role": "assistant", "error": error, "sql": sql, "row_count": 0}
-                )
-                st.stop()
+                err_msg = str(e).split("\n")[0]
+                # Ask the LLM to fix the bad SQL
+                with st.spinner("SQL error — asking LLM to self-correct..."):
+                    try:
+                        sql = fix_sql(sql, err_msg, question)
+                        df = execute_query(sql)
+                    except (SQLAlchemyError, RuntimeError) as e2:
+                        err_msg2 = str(e2).split("\n")[0]
+                        error = (
+                            f"SQL Error (after self-correction attempt): `{err_msg2}`\n\n"
+                            f"Original error: `{err_msg}`\n\n"
+                            f"Final SQL:\n```sql\n{sql}\n```"
+                        )
+                        st.error(error)
+                        st.session_state["messages"].append(
+                            {"role": "assistant", "error": error, "sql": sql, "row_count": 0}
+                        )
+                        st.stop()
 
             # Step 3: DataFrame → Chart
             fig = suggest_chart(df)

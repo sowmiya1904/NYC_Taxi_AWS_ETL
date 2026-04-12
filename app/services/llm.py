@@ -2,7 +2,8 @@
 import re
 import httpx
 from app.config import settings
-from app.prompts.sql_generation import build_prompt
+from app.prompts.sql_generation import build_prompt, build_fix_prompt
+
 
 def extract_sql(text: str, prepend_select: bool = False) -> str:
     """Clean LLM output to a bare SQL string."""
@@ -26,13 +27,9 @@ def extract_sql(text: str, prepend_select: bool = False) -> str:
 
     return text.strip()
 
-def generate_sql(question: str) -> str:
-    """Send question to Ollama SQLCoder, return clean SQL string.
 
-    Raises:
-        RuntimeError: if Ollama is unreachable or returns an error.
-    """
-    prompt = build_prompt(question)
+def _call_ollama(prompt: str) -> str:
+    """POST a prompt to Ollama and return the raw response text."""
     try:
         response = httpx.post(
             f"{settings.ollama_url}/api/generate",
@@ -43,8 +40,8 @@ def generate_sql(question: str) -> str:
                 "options": {
                     "temperature": 0.1,
                     "top_p": 0.9,
-                    "num_predict": 300,
-                    "stop": [";", "\n\n"],
+                    "num_predict": 500,
+                    "stop": [";"],
                 },
             },
             timeout=settings.ollama_timeout,
@@ -55,5 +52,24 @@ def generate_sql(question: str) -> str:
     except httpx.HTTPError as e:
         raise RuntimeError(f"LLM request failed: {e}") from e
 
-    raw = response.json().get("response", "")
+    return response.json().get("response", "")
+
+
+def generate_sql(question: str) -> str:
+    """Send question to Ollama SQLCoder, return clean SQL string.
+
+    Raises:
+        RuntimeError: if Ollama is unreachable or returns an error.
+    """
+    raw = _call_ollama(build_prompt(question))
+    return extract_sql(raw, prepend_select=True)
+
+
+def fix_sql(bad_sql: str, error_msg: str, question: str) -> str:
+    """Ask the LLM to correct a SQL query that caused a DB error.
+
+    Raises:
+        RuntimeError: if Ollama is unreachable or returns an error.
+    """
+    raw = _call_ollama(build_fix_prompt(bad_sql, error_msg, question))
     return extract_sql(raw, prepend_select=True)
